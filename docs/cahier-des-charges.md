@@ -96,11 +96,17 @@ Livrables 2–4 : écrans simples ; livrables 5–6 : périodes + tuiles détail
 
 ## 6. Actualisation dans les autres applis — stratégie d'écriture HC
 
+> **Décision V1 (actée)** : l'application est **en lecture seule** sur Health Connect, Google et Decathlon.
+> Aucune écriture. Les données corrigées/calculées sont stockées **en local**, chiffrées via le **Keystore
+> Android** (AES-256-GCM, coffre `SecureStore`, fichier jamais sauvegardé vers le cloud).
+> L'écriture chirurgicale ci-dessous ne s'appliquera qu'à partir du livrable « Publication HC » (phase 2,
+> avec toggles par type et test de fusion des pas D8 effectué au préalable).
+
 **Réalité Health Connect** : aucun mécanisme « placer mon appli en haut » — pas d'ordre de priorité entre apps,
 et l'agrégat de Google fusionne/somme tout. Écrire nos pas corrigés alors que le téléphone a déjà écrit les siens
 peut **double-compter dans l'affichage Google Health**.
 
-**Stratégie — écriture chirurgicale** :
+**Stratégie — écriture chirurgicale (phase 2)** :
 - Poids, composition, BMR : écriture systématique (types uniques, sans risque) ;
 - Calories nettes corrigées (`ActiveCaloriesBurned`) : écriture OK, agrégation par intervalles ;
 - **Pas et distance corrigés : publication actée (D8)**, avec toggles par type dans les réglages et test
