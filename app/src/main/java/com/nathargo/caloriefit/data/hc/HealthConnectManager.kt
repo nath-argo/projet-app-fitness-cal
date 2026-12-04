@@ -2,7 +2,6 @@ package com.nathargo.caloriefit.data.hc
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.aggregate.AggregateRequest
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
@@ -19,8 +18,32 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.reflect.KClass
+
+data class DailyTotal(
+    val date: LocalDate,
+    val steps: Long,
+    val distanceMeters: Double,
+    val activeKcal: Double,
+    val totalKcal: Double,
+)
+
+data class SessionInfo(
+    val startTime: Instant,
+    val endTime: Instant,
+    val exerciseType: Int,
+    val title: String?,
+    val origin: String,
+)
+
+data class ActiveSegment(
+    val startTime: Instant,
+    val endTime: Instant,
+    val kcal: Double,
+)
 
 class HealthConnectManager(private val context: Context) {
 
@@ -43,15 +66,6 @@ class HealthConnectManager(private val context: Context) {
         HealthPermission.getReadPermission(HeartRateRecord::class),
     )
 
-    val writePermissions: Set<String> = setOf(
-        HealthPermission.getWritePermission(WeightRecord::class),
-        HealthPermission.getWritePermission(StepsRecord::class),
-        HealthPermission.getWritePermission(DistanceRecord::class),
-        HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
-    )
-
-    val allPermissions: Set<String> get() = readPermissions + writePermissions
-
     fun hasReadPermissions(granted: Set<String>): Boolean = granted.containsAll(readPermissions)
 
     suspend fun readOriginCartography(since: Instant): List<OriginReport> {
@@ -67,7 +81,7 @@ class HealthConnectManager(private val context: Context) {
             String.format(Locale.FRANCE, "%.1f kg", it.mass.inKilograms)
         }
         scan(builder, BasalMetabolicRateRecord::class, since, now, "bmr", "Métabolisme de base") {
-            String.format(Locale.FRANCE, "%.0f kcal/jour", it.energy.inKilocalories)
+            String.format(Locale.FRANCE, "%.0f kcal/jour", it.basalMetabolicRate.inKilocaloriesPerDay)
         }
         scan(builder, StepsRecord::class, since, now, "steps", "Pas") {
             "${it.count} pas"
@@ -90,28 +104,98 @@ class HealthConnectManager(private val context: Context) {
         return builder.build()
     }
 
-    suspend fun readStepsAggregate(since: Instant): Long? =
-        client.aggregate(
-            AggregateRequest(
-                metrics = setOf(StepsRecord.COUNT_TOTAL),
-                timeRangeFilter = TimeRangeFilter.between(since, Instant.now()),
-            )
-        )[StepsRecord.COUNT_TOTAL]
-
-    suspend fun insertStepsProbe(): Instant {
+    suspend fun readDailyTotals(since: Instant): List<DailyTotal> {
         val now = Instant.now()
-        client.insertRecords(
-            listOf(
-                StepsRecord(
-                    count = 1L,
-                    startTime = now.minusSeconds(60),
-                    endTime = now,
-                    startZoneOffset = null,
-                    endZoneOffset = null,
+        val zone = ZoneId.systemDefault()
+
+        val stepsByDay = HashMap<LocalDate, Long>()
+        readAll(StepsRecord::class, since, now).forEach { record ->
+            val day = record.startTime.atZone(zone).toLocalDate()
+            stepsByDay[day] = (stepsByDay[day] ?: 0L) + record.count
+        }
+
+        val distanceByDay = HashMap<LocalDate, Double>()
+        readAll(DistanceRecord::class, since, now).forEach { record ->
+            val day = record.startTime.atZone(zone).toLocalDate()
+            distanceByDay[day] = (distanceByDay[day] ?: 0.0) + record.distance.inMeters
+        }
+
+        val activeByDay = HashMap<LocalDate, Double>()
+        readAll(ActiveCaloriesBurnedRecord::class, since, now).forEach { record ->
+            val day = record.startTime.atZone(zone).toLocalDate()
+            activeByDay[day] = (activeByDay[day] ?: 0.0) + record.energy.inKilocalories
+        }
+
+        val totalByDay = HashMap<LocalDate, Double>()
+        readAll(TotalCaloriesBurnedRecord::class, since, now).forEach { record ->
+            val day = record.startTime.atZone(zone).toLocalDate()
+            totalByDay[day] = (totalByDay[day] ?: 0.0) + record.energy.inKilocalories
+        }
+
+        val days = (stepsByDay.keys + distanceByDay.keys + activeByDay.keys + totalByDay.keys)
+            .distinct()
+            .sortedDescending()
+        return days.map { day ->
+            DailyTotal(
+                date = day,
+                steps = stepsByDay[day] ?: 0L,
+                distanceMeters = distanceByDay[day] ?: 0.0,
+                activeKcal = activeByDay[day] ?: 0.0,
+                totalKcal = totalByDay[day] ?: 0.0,
+            )
+        }
+    }
+
+    suspend fun readActiveCalorieSegments(since: Instant): List<ActiveSegment> =
+        readAll(ActiveCaloriesBurnedRecord::class, since, Instant.now()).map { record ->
+            ActiveSegment(record.startTime, record.endTime, record.energy.inKilocalories)
+        }
+
+    suspend fun readSessions(since: Instant): List<SessionInfo> =
+        readAll(ExerciseSessionRecord::class, since, Instant.now())
+            .sortedByDescending { it.startTime }
+            .map { record ->
+                SessionInfo(
+                    startTime = record.startTime,
+                    endTime = record.endTime,
+                    exerciseType = record.exerciseType,
+                    title = record.title,
+                    origin = record.metadata.dataOrigin.packageName ?: "inconnu",
+                )
+            }
+
+    suspend fun readLatestWeight(since: Instant): Double? =
+        readAll(WeightRecord::class, since, Instant.now())
+            .maxByOrNull { it.time }
+            ?.weight
+            ?.inKilograms
+
+    suspend fun readLatestBmr(since: Instant): Double? =
+        readAll(BasalMetabolicRateRecord::class, since, Instant.now())
+            .maxByOrNull { it.time }
+            ?.basalMetabolicRate
+            ?.inKilocaloriesPerDay
+
+    private suspend fun <T : Record> readAll(
+        type: KClass<T>,
+        since: Instant,
+        now: Instant,
+    ): List<T> {
+        val records = mutableListOf<T>()
+        var pageToken: String? = null
+        do {
+            val response = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = type,
+                    timeRangeFilter = TimeRangeFilter.between(since, now),
+                    pageSize = 1000,
+                    pageToken = pageToken,
                 )
             )
-        )
-        return now
+            records.addAll(response.records)
+            pageToken = response.pageToken
+        } while (pageToken != null)
+        return records
     }
 
     private suspend fun <T : Record> scan(
@@ -123,16 +207,9 @@ class HealthConnectManager(private val context: Context) {
         label: String,
         describe: (T) -> String,
     ) {
-        val response = client.readRecords(
-            ReadRecordsRequest(
-                recordType = type,
-                timeRangeFilter = TimeRangeFilter.between(since, now),
-                pageSize = 1000,
-            )
-        )
-        for (record in response.records) {
+        readAll(type, since, now).forEach { record ->
             builder.observe(
-                origin = record.metadata.dataOrigin.packageName,
+                origin = record.metadata.dataOrigin.packageName ?: "inconnu",
                 typeKey = typeKey,
                 label = label,
                 lastModified = record.metadata.lastModifiedTime,
@@ -144,20 +221,25 @@ class HealthConnectManager(private val context: Context) {
     private fun ExerciseSessionRecord.describeSession(): String {
         val typeLabel = exerciseTypeLabel(exerciseType)
         val minutes = Duration.between(startTime, endTime).toMinutes()
-        return if (title.isBlank()) {
+        val name = title.orEmpty()
+        return if (name.isBlank()) {
             "$typeLabel — $minutes min"
         } else {
-            "\"$title\" ($typeLabel) — $minutes min"
+            "\"$name\" ($typeLabel) — $minutes min"
         }
     }
 
-    private fun exerciseTypeLabel(type: Int): String = when (type) {
+    fun exerciseTypeLabel(type: Int): String = when (type) {
         ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Marche"
         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Course"
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Tapis de course"
         ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Randonnée"
         ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Vélo"
-        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING -> "Natation"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "Vélo d'intérieur"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "Natation (bassin)"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Natation (eau libre)"
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "Musculation"
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Haltérophilie"
         ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT -> "Autre entraînement"
         else -> "Type $type"
     }

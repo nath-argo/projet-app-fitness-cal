@@ -19,9 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,13 +66,8 @@ fun SourcesScreen(
         AvailabilityCard(state)
         PermissionsCard(
             hasPermissions = state.hasPermissions,
-            onRequest = { permissionLauncher.launch(manager.allPermissions) },
+            onRequest = { permissionLauncher.launch(manager.readPermissions) },
             onRefresh = viewModel::refresh,
-        )
-        StepsProbeCard(
-            stepsAggregate = state.stepsAggregate,
-            enabled = state.hasPermissions,
-            onProbe = viewModel::insertStepsProbe,
         )
         state.message?.let { message ->
             Text(
@@ -102,14 +97,15 @@ private fun AvailabilityCard(state: SourcesUiState) {
             Text(
                 text = when {
                     state.isAvailable -> "Health Connect disponible"
-                    state.sdkStatus == androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED ->
+                    state.sdkStatus == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED ->
                         "Health Connect doit être mis à jour"
                     else -> "Health Connect non installé sur cet appareil"
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "Cartographie des provenances sur les 30 derniers jours : qui écrit quoi, à quels formats, avec quels noms de sessions (CDC §1).",
+                text = "V1 lecture seule : l'app ne modifie ni Health Connect, ni Google, ni Decathlon. " +
+                    "Cartographie des provenances sur 30 jours (CDC §1).",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -125,43 +121,14 @@ private fun PermissionsCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = if (hasPermissions) "Permissions accordées" else "Permissions requises (lecture + écriture)",
+                text = if (hasPermissions) "Permissions de lecture accordées" else "Permissions de lecture requises",
                 style = MaterialTheme.typography.titleMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!hasPermissions) {
-                    Button(onClick = onRequest) { Text("Accorder les permissions") }
+                    Button(onClick = onRequest) { Text("Accorder") }
                 }
                 OutlinedButton(onClick = onRefresh) { Text("Actualiser") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StepsProbeCard(
-    stepsAggregate: Long?,
-    enabled: Boolean,
-    onProbe: () -> Unit,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "Test de fusion des pas (D8)",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = "Insère 1 pas dans une fenêtre d'une minute, puis relit l'agrégat Health Connect " +
-                    "pour observer si Google fusionne ou additionne nos enregistrements avec ceux du téléphone. " +
-                    "Comparer l'agrégat avant/après et le détail dans Health Connect.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = "Agrégat 30 jours : ${stepsAggregate?.toString() ?: "?"} pas",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Button(onClick = onProbe, enabled = enabled) {
-                Text("Insérer un pas de test")
             }
         }
     }

@@ -2,9 +2,9 @@ package com.nathargo.caloriefit.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Source
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -20,13 +20,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nathargo.caloriefit.data.hc.HealthConnectManager
+import com.nathargo.caloriefit.ui.history.HistoryScreen
 import com.nathargo.caloriefit.ui.profile.ProfileScreen
 import com.nathargo.caloriefit.ui.sources.SourcesScreen
-import com.nathargo.caloriefit.ui.today.TodayScreen
 
 private object Route {
     const val SOURCES = "sources"
-    const val TODAY = "today"
+    const val HISTORY = "history"
     const val PROFILE = "profile"
 }
 
@@ -34,7 +34,7 @@ private data class BottomDestination(val route: String, val label: String, val i
 
 private val bottomDestinations = listOf(
     BottomDestination(Route.SOURCES, "Sources", Icons.Filled.Source),
-    BottomDestination(Route.TODAY, "Aujourd'hui", Icons.Filled.Today),
+    BottomDestination(Route.HISTORY, "Historique", Icons.Filled.History),
     BottomDestination(Route.PROFILE, "Profil", Icons.Filled.Person),
 )
 
@@ -70,7 +70,7 @@ fun CalorieFitRoot(manager: HealthConnectManager) {
             modifier = Modifier.padding(padding),
         ) {
             composable(Route.SOURCES) { SourcesScreen(manager) }
-            composable(Route.TODAY) { TodayScreen() }
+            composable(Route.HISTORY) { HistoryScreen() }
             composable(Route.PROFILE) { ProfileScreen() }
         }
     }
