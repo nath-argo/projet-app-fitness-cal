@@ -1,0 +1,18 @@
+# Plan de construction — livrables
+
+Ordre et statut (CDC : `docs/cahier-des-charges.md` §7).
+
+| # | Livrable | Contenu | Statut |
+|---|----------|---------|--------|
+| 1 | Fondations | Projet Kotlin/Compose, permissions Health Connect, écran Sources (cartographie des provenances, formats, sessions) + test de fusion des pas (D8) | 🚧 en cours |
+| 2 | Poids | Lecture, historique, saisie → écriture HC | À faire |
+| 3 | BMR | Profil + Katch-McArdle / Mifflin-St Jeor | À faire |
+| 4 | Marche corrigée segmentée | Segments 5 min / 500 m / 250 m, MET par vitesse, calibration, édition + alertes | À faire |
+| 5 | UI Google Fit-style | Périodes jour/semaine/mois/année, tuiles Calories/Distance/Pas, badges provenance, courbes poids/composition | À faire |
+| 6 | Activités & classification | Déclassement « entraînement » Hub, historique sport filtrable | À faire |
+| 7 | Déduplication | Anti double comptage | À faire |
+| 8 | Musculation | MET ajustable (3,5–6,0, défaut 3,7), calories Decathlon ignorées | À faire |
+| 9 | Publication HC complète | D8 + file de validation + export CSV | À faire |
+| 10 | Phase 2 | Charge hebdo/mensuelle par filtre, appareils connectés | À faire |
+
+Chaque livrable est livré sur une branche dédiée avec une pull request.
