@@ -1,0 +1,77 @@
+package com.nathargo.caloriefit.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Source
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.nathargo.caloriefit.data.hc.HealthConnectManager
+import com.nathargo.caloriefit.ui.profile.ProfileScreen
+import com.nathargo.caloriefit.ui.sources.SourcesScreen
+import com.nathargo.caloriefit.ui.today.TodayScreen
+
+private object Route {
+    const val SOURCES = "sources"
+    const val TODAY = "today"
+    const val PROFILE = "profile"
+}
+
+private data class BottomDestination(val route: String, val label: String, val icon: ImageVector)
+
+private val bottomDestinations = listOf(
+    BottomDestination(Route.SOURCES, "Sources", Icons.Filled.Source),
+    BottomDestination(Route.TODAY, "Aujourd'hui", Icons.Filled.Today),
+    BottomDestination(Route.PROFILE, "Profil", Icons.Filled.Person),
+)
+
+@Composable
+fun CalorieFitRoot(manager: HealthConnectManager) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                bottomDestinations.forEach { destination ->
+                    NavigationBarItem(
+                        selected = currentRoute == destination.route,
+                        onClick = {
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        label = { Text(destination.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = Route.SOURCES,
+            modifier = Modifier.padding(padding),
+        ) {
+            composable(Route.SOURCES) { SourcesScreen(manager) }
+            composable(Route.TODAY) { TodayScreen() }
+            composable(Route.PROFILE) { ProfileScreen() }
+        }
+    }
+}
