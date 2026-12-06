@@ -26,12 +26,12 @@ Health Connect est intégré à Android 14+ ; sur Android 13, installer l'app He
 
 ## Écrans (V1)
 
-- **Accueil** (style Google Health) : tuiles du jour — pas, distance, calories actives/totales, activités du jour, BMR.
+- **Accueil** (style Google Fit/Health) : anneaux de progression (pas / 10 000, calories actives / 300), cartes Distance et Calories totales, détail des pas par provenance (diagnostic dédup), activités du jour, BMR.
 - **Dépense** : historique 30 j des activités — heure début → fin, type, durée, distance, pas (si marche),
   calories brut / net (calcul local, MET × poids − BMR) vs calories Health Connect.
 - **Corporel** : profil local chiffré (sexe, date de naissance → âge auto, taille, poids, % MG), BMR
   (Katch-McArdle si % MG connu, sinon Mifflin-St Jeor), historique HC poids / masse grasse (90 j).
-- **Sources** : statut HC, permissions (revérifiées au démarrage), cartographie des provenances.
+- **Sources** : statut HC, permissions (revérifiées au démarrage), cartographie des provenances — accessible via le **menu triple barre** (drawer) ; la barre du bas contient Accueil / Dépense / Corporel.
 
 ## État
 

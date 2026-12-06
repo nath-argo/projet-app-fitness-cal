@@ -25,10 +25,14 @@ import kotlin.reflect.KClass
 
 data class DailyTotal(
     val date: LocalDate,
+    /** Pas corrigés : fusion des chevauchements, source principale (la plus complète). */
     val steps: Long,
     val distanceMeters: Double,
     val activeKcal: Double,
     val totalKcal: Double,
+    /** Détail par provenance après déduplication intra-source (diagnostic du sur-comptage). */
+    val stepsByOrigin: Map<String, Long>,
+    val mainStepOrigin: String?,
 )
 
 data class SessionDetail(
@@ -76,10 +80,7 @@ class HealthConnectManager(private val context: Context) {
 
     fun hasReadPermissions(granted: Set<String>): Boolean = granted.containsAll(readPermissions)
 
-    /**
-     * Interroge Health Connect pour connaître les permissions réellement accordées.
-     * Corrige le cas « permissions accordées mais l'app ne le sait pas » au redémarrage.
-     */
+    /** Permissions réellement accordées, relues directement depuis Health Connect. */
     suspend fun currentGrantedPermissions(): Set<String> =
         client.permissionController.getGrantedPermissions()
 
@@ -119,15 +120,25 @@ class HealthConnectManager(private val context: Context) {
         return builder.build()
     }
 
+    /**
+     * Totaux quotidiens avec correction des pas (D7 partiel) :
+     * 1. par provenance, fusion des enregistrements qui se chevauchent (on garde le plus grand) ;
+     * 2. le total du jour = la provenance la plus complète (évite le cumul inter-sources).
+     */
     suspend fun readDailyTotals(since: Instant): List<DailyTotal> {
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
 
-        val stepsByDay = HashMap<LocalDate, Long>()
-        readAll(StepsRecord::class, since, now).forEach { record ->
-            val day = record.startTime.atZone(zone).toLocalDate()
-            stepsByDay[day] = (stepsByDay[day] ?: 0L) + record.count
-        }
+        val stepsByOriginDay = HashMap<String, HashMap<LocalDate, Long>>()
+        readAll(StepsRecord::class, since, now)
+            .groupBy { it.metadata.dataOrigin.packageName ?: "inconnu" }
+            .forEach { (origin, records) ->
+                val byDay = stepsByOriginDay.getOrPut(origin) { HashMap() }
+                mergeOverlappingSteps(records).forEach { record ->
+                    val day = record.startTime.atZone(zone).toLocalDate()
+                    byDay[day] = (byDay[day] ?: 0L) + record.count
+                }
+            }
 
         val distanceByDay = HashMap<LocalDate, Double>()
         readAll(DistanceRecord::class, since, now).forEach { record ->
@@ -147,18 +158,58 @@ class HealthConnectManager(private val context: Context) {
             totalByDay[day] = (totalByDay[day] ?: 0.0) + record.energy.inKilocalories
         }
 
-        val days = (stepsByDay.keys + distanceByDay.keys + activeByDay.keys + totalByDay.keys)
+        val correctedStepsByDay = HashMap<LocalDate, Long>()
+        stepsByOriginDay.values.forEach { byDay ->
+            byDay.forEach { (day, steps) ->
+                correctedStepsByDay[day] = maxOf(correctedStepsByDay[day] ?: 0L, steps)
+            }
+        }
+        val mainOriginByDay = HashMap<LocalDate, String>()
+        stepsByOriginDay.forEach { (origin, byDay) ->
+            byDay.forEach { (day, steps) ->
+                val currentBest = mainOriginByDay[day]
+                if (currentBest == null || steps > (stepsByOriginDay[currentBest]?.get(day) ?: 0L)) {
+                    mainOriginByDay[day] = origin
+                }
+            }
+        }
+
+        val days = (
+            correctedStepsByDay.keys + distanceByDay.keys + activeByDay.keys +
+                totalByDay.keys
+            )
             .distinct()
             .sortedDescending()
         return days.map { day ->
             DailyTotal(
                 date = day,
-                steps = stepsByDay[day] ?: 0L,
+                steps = correctedStepsByDay[day] ?: 0L,
                 distanceMeters = distanceByDay[day] ?: 0.0,
                 activeKcal = activeByDay[day] ?: 0.0,
                 totalKcal = totalByDay[day] ?: 0.0,
+                stepsByOrigin = stepsByOriginDay.mapValues { it.value[day] ?: 0L }
+                    .filterValues { it > 0L },
+                mainStepOrigin = mainOriginByDay[day],
             )
         }
+    }
+
+    /**
+     * Fusion des enregistrements de pas qui se chevauchent dans le temps, au sein d'une même
+     * provenance : quand deux intervalles se superposent, on garde celui qui compte le plus.
+     */
+    private fun mergeOverlappingSteps(records: List<StepsRecord>): List<StepsRecord> {
+        val sorted = records.sortedBy { it.startTime }
+        val result = mutableListOf<StepsRecord>()
+        for (record in sorted) {
+            val last = result.lastOrNull()
+            if (last != null && record.startTime < last.endTime) {
+                if (record.count > last.count) result[result.lastIndex] = record
+            } else {
+                result.add(record)
+            }
+        }
+        return result
     }
 
     suspend fun readActiveCalorieSegments(since: Instant): List<ActiveSegment> =
@@ -222,7 +273,7 @@ class HealthConnectManager(private val context: Context) {
             ?.basalMetabolicRate
             ?.inKilocaloriesPerDay
 
-    /** Lecture paginée avec plafond (anti-spinner) : on s'arrête à maxRecords enregistrements. */
+    /** Lecture paginée avec plafond (anti-spinner). */
     private suspend fun <T : Record> readAll(
         type: KClass<T>,
         since: Instant,
