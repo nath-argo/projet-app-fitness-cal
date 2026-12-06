@@ -47,7 +47,9 @@ private object Route {
     const val SOURCES = "sources"
 }
 
-private data class Destination(val route: String?, val label: String, val icon: ImageVector)
+private data class Destination(val route: String, val label: String, val icon: ImageVector)
+
+private data class DrawerDestination(val route: String?, val label: String, val icon: ImageVector)
 
 private val bottomDestinations = listOf(
     Destination(Route.HOME, "Accueil", Icons.Filled.Home),
@@ -56,12 +58,12 @@ private val bottomDestinations = listOf(
 )
 
 private val drawerDestinations = listOf(
-    Destination(Route.HOME, "Accueil", Icons.Filled.Home),
-    Destination(Route.ACTIVITIES, "D\u00e9pense calorique", Icons.Filled.LocalFireDepartment),
-    Destination(Route.BODY, "Corporel", Icons.Filled.MonitorWeight),
-    Destination(Route.SOURCES, "Sources & diagnostic", Icons.Filled.Source),
+    DrawerDestination(Route.HOME, "Accueil", Icons.Filled.Home),
+    DrawerDestination(Route.ACTIVITIES, "D\u00e9pense calorique", Icons.Filled.LocalFireDepartment),
+    DrawerDestination(Route.BODY, "Corporel", Icons.Filled.MonitorWeight),
+    DrawerDestination(Route.SOURCES, "Sources & diagnostic", Icons.Filled.Source),
     // Phase future : onglet Nutrition (entr\u00e9e de calories).
-    Destination(null, "Nutrition \u2014 bient\u00f4t", Icons.Filled.Restaurant),
+    DrawerDestination(null, "Nutrition \u2014 bient\u00f4t", Icons.Filled.Restaurant),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,14 +88,13 @@ fun CalorieFitRoot(manager: HealthConnectManager) {
         drawerContent = {
             ModalDrawerSheet {
                 drawerDestinations.forEach { destination ->
-                    val enabled = destination.route != null
                     NavigationDrawerItem(
                         label = { Text(destination.label) },
                         icon = { Icon(destination.icon, contentDescription = destination.label) },
                         selected = destination.route != null && currentRoute == destination.route,
-                        enabled = enabled,
                         onClick = {
                             scope.launch { drawerState.close() }
+                            // route == null : entrée future (Nutrition), aucune navigation.
                             destination.route?.let { route ->
                                 navController.navigate(route) {
                                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
