@@ -20,6 +20,10 @@ Decathlon (Coach / Outdoor / Kiprun Pacer → Decathlon Hub → Google → Healt
 2. Ouvrir le run **Android CI** le plus récent (branche de la PR).
 3. Télécharger l'artefact **app-debug** (ZIP) → décompresser → ouvrir `app-debug.apk`.
 4. Autoriser « Installer des applis inconnues » pour le navigateur si demandé.
+   - En cas de « conflit avec un package déjà présent » : désinstaller une seule fois l'ancienne
+     version de Calorie Fit Tracker, puis réinstaller. Depuis la v0.2.0, tous les builds sont
+     signés avec la même clé (`keystore/caloriefit-debug.keystore`) : les mises à jour suivantes
+     s'installent directement, sans désinstallation.
 5. Au premier lancement : écran **Sources** → « Accorder » → valider les permissions Health Connect.
 
 Health Connect est intégré à Android 14+ ; sur Android 13, installer l'app Health Connect depuis le Play Store.
