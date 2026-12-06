@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -49,25 +50,49 @@ class SourcesViewModel(private val manager: HealthConnectManager) : ViewModel() 
         _uiState.update { it.copy(loading = true, message = null) }
         viewModelScope.launch {
             try {
+                val granted = manager.currentGrantedPermissions()
+                val hasRead = manager.hasReadPermissions(granted)
+                _uiState.update { it.copy(hasPermissions = hasRead) }
+                if (!hasRead) {
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            message = "Certaines permissions de lecture ne sont pas accordées : " +
+                                "appuyez sur « Accorder » puis cochez toutes les données.",
+                        )
+                    }
+                    return@launch
+                }
                 val since = Instant.now().minus(30, ChronoUnit.DAYS)
-                val cartography = manager.readOriginCartography(since)
-                _uiState.update {
-                    it.copy(
-                        loading = false,
-                        cartography = cartography,
-                        message = if (cartography.isEmpty()) {
-                            "Aucun enregistrement Health Connect sur les 30 derniers jours."
-                        } else {
-                            null
-                        },
-                    )
+                val cartography = withTimeoutOrNull(READ_TIMEOUT_MS) {
+                    manager.readOriginCartography(since)
+                }
+                if (cartography == null) {
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            message = "Lecture trop longue : abandon après ${READ_TIMEOUT_MS / 1000} s. Réessayez.",
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            cartography = cartography,
+                            message = if (cartography.isEmpty()) {
+                                "Aucun enregistrement Health Connect sur les 30 derniers jours."
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             } catch (e: SecurityException) {
                 _uiState.update {
                     it.copy(
                         loading = false,
                         hasPermissions = false,
-                        message = "Permissions Health Connect manquantes : appuyez sur « Accorder les permissions ».",
+                        message = "Permissions Health Connect manquantes : appuyez sur « Accorder ».",
                     )
                 }
             } catch (e: Exception) {
@@ -79,6 +104,8 @@ class SourcesViewModel(private val manager: HealthConnectManager) : ViewModel() 
     }
 
     companion object {
+        const val READ_TIMEOUT_MS = 45_000L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as CalorieFitApplication

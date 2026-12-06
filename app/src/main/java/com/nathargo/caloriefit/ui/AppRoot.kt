@@ -2,8 +2,9 @@ package com.nathargo.caloriefit.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -19,23 +20,27 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.nathargo.caloriefit.CalorieFitApplication
 import com.nathargo.caloriefit.data.hc.HealthConnectManager
-import com.nathargo.caloriefit.ui.history.HistoryScreen
-import com.nathargo.caloriefit.ui.profile.ProfileScreen
+import com.nathargo.caloriefit.ui.activities.ActivitiesScreen
+import com.nathargo.caloriefit.ui.body.BodyScreen
+import com.nathargo.caloriefit.ui.home.HomeScreen
 import com.nathargo.caloriefit.ui.sources.SourcesScreen
 
 private object Route {
+    const val HOME = "home"
+    const val ACTIVITIES = "activities"
+    const val BODY = "body"
     const val SOURCES = "sources"
-    const val HISTORY = "history"
-    const val PROFILE = "profile"
 }
 
 private data class BottomDestination(val route: String, val label: String, val icon: ImageVector)
 
 private val bottomDestinations = listOf(
+    BottomDestination(Route.HOME, "Accueil", Icons.Filled.Home),
+    BottomDestination(Route.ACTIVITIES, "Dépense", Icons.Filled.LocalFireDepartment),
+    BottomDestination(Route.BODY, "Corporel", Icons.Filled.MonitorWeight),
     BottomDestination(Route.SOURCES, "Sources", Icons.Filled.Source),
-    BottomDestination(Route.HISTORY, "Historique", Icons.Filled.History),
-    BottomDestination(Route.PROFILE, "Profil", Icons.Filled.Person),
 )
 
 @Composable
@@ -43,6 +48,7 @@ fun CalorieFitRoot(manager: HealthConnectManager) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val app = navController.context.applicationContext as CalorieFitApplication
 
     Scaffold(
         bottomBar = {
@@ -66,12 +72,17 @@ fun CalorieFitRoot(manager: HealthConnectManager) {
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = Route.SOURCES,
+            startDestination = Route.HOME,
             modifier = Modifier.padding(padding),
         ) {
+            composable(Route.HOME) {
+                HomeScreen(onOpenSources = { navController.navigate(Route.SOURCES) { launchSingleTop = true } })
+            }
+            composable(Route.ACTIVITIES) {
+                ActivitiesScreen(app = app)
+            }
+            composable(Route.BODY) { BodyScreen() }
             composable(Route.SOURCES) { SourcesScreen(manager) }
-            composable(Route.HISTORY) { HistoryScreen() }
-            composable(Route.PROFILE) { ProfileScreen() }
         }
     }
 }

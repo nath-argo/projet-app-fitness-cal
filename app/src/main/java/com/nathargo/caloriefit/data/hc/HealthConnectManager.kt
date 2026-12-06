@@ -31,12 +31,14 @@ data class DailyTotal(
     val totalKcal: Double,
 )
 
-data class SessionInfo(
+data class SessionDetail(
     val startTime: Instant,
     val endTime: Instant,
     val exerciseType: Int,
     val title: String?,
     val origin: String,
+    val distanceMeters: Double,
+    val steps: Long,
 )
 
 data class ActiveSegment(
@@ -44,6 +46,12 @@ data class ActiveSegment(
     val endTime: Instant,
     val kcal: Double,
 )
+
+data class WeightSample(val time: Instant, val kilograms: Double)
+
+data class BodyFatSample(val time: Instant, val percent: Double)
+
+data class LeanMassSample(val time: Instant, val kilograms: Double)
 
 class HealthConnectManager(private val context: Context) {
 
@@ -67,6 +75,13 @@ class HealthConnectManager(private val context: Context) {
     )
 
     fun hasReadPermissions(granted: Set<String>): Boolean = granted.containsAll(readPermissions)
+
+    /**
+     * Interroge Health Connect pour connaître les permissions réellement accordées.
+     * Corrige le cas « permissions accordées mais l'app ne le sait pas » au redémarrage.
+     */
+    suspend fun currentGrantedPermissions(): Set<String> =
+        client.permissionController.getGrantedPermissions()
 
     suspend fun readOriginCartography(since: Instant): List<OriginReport> {
         val now = Instant.now()
@@ -151,18 +166,49 @@ class HealthConnectManager(private val context: Context) {
             ActiveSegment(record.startTime, record.endTime, record.energy.inKilocalories)
         }
 
-    suspend fun readSessions(since: Instant): List<SessionInfo> =
-        readAll(ExerciseSessionRecord::class, since, Instant.now())
-            .sortedByDescending { it.startTime }
-            .map { record ->
-                SessionInfo(
-                    startTime = record.startTime,
-                    endTime = record.endTime,
-                    exerciseType = record.exerciseType,
-                    title = record.title,
-                    origin = record.metadata.dataOrigin.packageName ?: "inconnu",
-                )
-            }
+    /** Sessions enrichies : pas et distance recoupés depuis les enregistrements couvrant la session. */
+    suspend fun readSessionDetails(since: Instant): List<SessionDetail> {
+        val now = Instant.now()
+        val sessions = readAll(ExerciseSessionRecord::class, since, now)
+        if (sessions.isEmpty()) return emptyList()
+        val steps = readAll(StepsRecord::class, since, now)
+        val distances = readAll(DistanceRecord::class, since, now)
+
+        return sessions.sortedByDescending { it.startTime }.map { record ->
+            val start = record.startTime
+            val end = record.endTime
+            val stepsInSession = steps
+                .filter { !it.startTime.isBefore(start) && !it.endTime.isAfter(end) }
+                .sumOf { it.count }
+            val distanceInSession = distances
+                .filter { !it.startTime.isBefore(start) && !it.endTime.isAfter(end) }
+                .sumOf { it.distance.inMeters }
+            SessionDetail(
+                startTime = start,
+                endTime = end,
+                exerciseType = record.exerciseType,
+                title = record.title,
+                origin = record.metadata.dataOrigin.packageName ?: "inconnu",
+                distanceMeters = distanceInSession,
+                steps = stepsInSession,
+            )
+        }
+    }
+
+    suspend fun readWeightHistory(since: Instant): List<WeightSample> =
+        readAll(WeightRecord::class, since, Instant.now())
+            .sortedByDescending { it.time }
+            .map { WeightSample(it.time, it.weight.inKilograms) }
+
+    suspend fun readBodyFatHistory(since: Instant): List<BodyFatSample> =
+        readAll(BodyFatRecord::class, since, Instant.now())
+            .sortedByDescending { it.time }
+            .map { BodyFatSample(it.time, it.percentage.value) }
+
+    suspend fun readLeanMassHistory(since: Instant): List<LeanMassSample> =
+        readAll(LeanBodyMassRecord::class, since, Instant.now())
+            .sortedByDescending { it.time }
+            .map { LeanMassSample(it.time, it.mass.inKilograms) }
 
     suspend fun readLatestWeight(since: Instant): Double? =
         readAll(WeightRecord::class, since, Instant.now())
@@ -176,10 +222,12 @@ class HealthConnectManager(private val context: Context) {
             ?.basalMetabolicRate
             ?.inKilocaloriesPerDay
 
+    /** Lecture paginée avec plafond (anti-spinner) : on s'arrête à maxRecords enregistrements. */
     private suspend fun <T : Record> readAll(
         type: KClass<T>,
         since: Instant,
         now: Instant,
+        maxRecords: Int = MAX_RECORDS,
     ): List<T> {
         val records = mutableListOf<T>()
         var pageToken: String? = null
@@ -193,7 +241,7 @@ class HealthConnectManager(private val context: Context) {
                 )
             )
             records.addAll(response.records)
-            pageToken = response.pageToken
+            pageToken = if (records.size >= maxRecords) null else response.pageToken
         } while (pageToken != null)
         return records
     }
@@ -207,7 +255,7 @@ class HealthConnectManager(private val context: Context) {
         label: String,
         describe: (T) -> String,
     ) {
-        readAll(type, since, now).forEach { record ->
+        readAll(type, since, now, maxRecords = CARTOGRAPHY_PAGE).forEach { record ->
             builder.observe(
                 origin = record.metadata.dataOrigin.packageName ?: "inconnu",
                 typeKey = typeKey,
@@ -279,5 +327,10 @@ class HealthConnectManager(private val context: Context) {
 
         fun build(): OriginTypeStat =
             OriginTypeStat(typeKey, label, count, lastSeen, samples.toList())
+    }
+
+    companion object {
+        private const val MAX_RECORDS = 3000
+        private const val CARTOGRAPHY_PAGE = 200
     }
 }

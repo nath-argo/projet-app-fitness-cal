@@ -1,4 +1,4 @@
-package com.nathargo.caloriefit.ui.profile
+package com.nathargo.caloriefit.ui.body
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,11 +21,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nathargo.caloriefit.domain.Sex
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val dateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault())
+
 @Composable
-fun ProfileScreen(modifier: Modifier = Modifier) {
-    val viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory)
+fun BodyScreen(modifier: Modifier = Modifier) {
+    val viewModel: BodyViewModel = viewModel(factory = BodyViewModel.Factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
@@ -35,10 +40,10 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Profil", style = MaterialTheme.typography.headlineSmall)
+        Text("Données corporelles", style = MaterialTheme.typography.headlineSmall)
         Text(
             text = "Stocké localement, chiffré par le Keystore de l'appareil (AES-256-GCM). " +
-                "V1 : aucune écriture dans Health Connect.",
+                "L'âge est calculé et actualisé automatiquement depuis la date de naissance.",
             style = MaterialTheme.typography.bodySmall,
         )
 
@@ -56,11 +61,24 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                         label = { Text("Femme") },
                     )
                 }
-                NumberField("Âge (ans)", state.ageText) { viewModel.onFieldChange(ProfileViewModel.FIELD_AGE, it) }
-                NumberField("Taille (cm)", state.heightText) { viewModel.onFieldChange(ProfileViewModel.FIELD_HEIGHT, it) }
-                NumberField("Poids (kg)", state.weightText) { viewModel.onFieldChange(ProfileViewModel.FIELD_WEIGHT, it) }
+                OutlinedTextField(
+                    value = state.birthDateText,
+                    onValueChange = { viewModel.onFieldChange(BodyViewModel.FIELD_BIRTH_DATE, it) },
+                    label = { Text("Date de naissance (AAAA-MM-JJ)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.ageYears?.let {
+                    Text("Âge calculé : $it ans", style = MaterialTheme.typography.bodyLarge)
+                }
+                NumberField("Taille (cm)", state.heightText) {
+                    viewModel.onFieldChange(BodyViewModel.FIELD_HEIGHT, it)
+                }
+                NumberField("Poids (kg)", state.weightText) {
+                    viewModel.onFieldChange(BodyViewModel.FIELD_WEIGHT, it)
+                }
                 NumberField("% de masse grasse (optionnel)", state.bodyFatText) {
-                    viewModel.onFieldChange(ProfileViewModel.FIELD_BODY_FAT, it)
+                    viewModel.onFieldChange(BodyViewModel.FIELD_BODY_FAT, it)
                 }
                 Button(onClick = viewModel::save) { Text("Enregistrer") }
                 state.message?.let {
@@ -77,7 +95,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                     text = if (bmr != null) {
                         String.format(Locale.FRANCE, "%.0f kcal/jour (%s)", bmr, state.bmrMethod)
                     } else {
-                        "Complétez âge, taille et poids pour calculer le BMR."
+                        "Complétez date de naissance, taille et poids pour calculer le BMR."
                     },
                     style = MaterialTheme.typography.bodyLarge,
                 )
@@ -87,11 +105,35 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                state.hcWeightKg?.let {
-                    Text(
-                        text = "Dernier poids Health Connect : ${String.format(Locale.FRANCE, "%.1f", it)} kg",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            }
+        }
+
+        if (state.weightHistory.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Poids (Health Connect, 90 jours)", style = MaterialTheme.typography.titleMedium)
+                    state.weightHistory.take(15).forEach { sample ->
+                        Text(
+                            "${dateFormatter.format(sample.time)} · " +
+                                String.format(Locale.FRANCE, "%.1f kg", sample.kilograms),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.bodyFatHistory.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Masse grasse (Health Connect, 90 jours)", style = MaterialTheme.typography.titleMedium)
+                    state.bodyFatHistory.take(15).forEach { sample ->
+                        Text(
+                            "${dateFormatter.format(sample.time)} · " +
+                                String.format(Locale.FRANCE, "%.1f %%", sample.percent),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                 }
             }
         }
@@ -99,11 +141,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NumberField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-) {
+private fun NumberField(label: String, value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
