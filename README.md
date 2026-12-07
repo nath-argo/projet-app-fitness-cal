@@ -1,24 +1,35 @@
-# Calorie Fit Tracker
+# Calorie Fit Tracker — version simple
 
-Application Android d'analyse et de correction des données fitness/santé de l'écosystème
-Decathlon (Coach / Outdoor / Kiprun Pacer → Decathlon Hub → Google → Health Connect).
+Application Android minimale (Kotlin + Jetpack Compose, Material You) qui :
 
-- **Cahier des charges** : [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md) (v1.2, figé)
-- **Plan de construction** : [`docs/plan-livrables.md`](docs/plan-livrables.md)
+- lit **Health Connect** (agrégat du jour, lecture seule) : **pas**, **distance**, **calories actives** ;
+- calcule les **calories totales du jour** = calories actives + part du jour du **métabolisme de base** ;
+- permet de saisir les **données corporelles** : sexe, année de naissance (âge auto), taille, poids,
+  % de masse grasse (optionnel) — stockées localement (SharedPreferences) ;
+- calcule le **BMR** : Katch-McArdle si % MG connu (3–60 %), sinon Mifflin-St Jeor ;
+- fournit un **widget écran d'accueil** (pas / distance / calories) actualisé toutes les 30 min
+  et à chaque actualisation de l'app.
 
-## Stack
+Fichiers principaux : `MainActivity.kt` (écran unique), `Hc.kt` (lecture HC via agrégat),
+`Profile.kt` (profil + BMR), `MetricsWidgetProvider.kt` (widget).
 
-- Kotlin natif + Jetpack Compose (Material 3), single-Activity
-- Health Connect SDK (`androidx.health.connect:connect-client`)
-- Architecture « B + publication » : centre d'analyse indépendant, écriture des valeurs corrigées dans Health Connect
-- minSdk 28 · target/compileSdk 35 · Gradle Kotlin DSL + version catalog
+## Installation de l'APK (sans ordinateur)
 
-## Démarrage
+1. Ouvrir l'onglet **Actions** du dépôt.
+2. Ouvrir le run **Android CI** le plus récent (branche de la PR).
+3. Télécharger l'artefact **app-debug** (ZIP) → décompresser → ouvrir `app-debug.apk`.
+4. Autoriser « Installer des applis inconnues » pour le navigateur si demandé.
+   - En cas de « conflit avec un package déjà présent » : désinstaller une seule fois l'ancienne
+     version, puis réinstaller. Tous les builds sont signés avec la même clé
+     (`keystore/caloriefit-debug.keystore`) : les mises à jour suivantes s'installent directement.
+5. Au premier lancement : « Accorder les permissions » → valider dans Health Connect.
 
-1. Ouvrir le projet dans Android Studio (JDK 17) — le wrapper Gradle est généré à la première synchronisation.
-2. Installer **Health Connect** sur l'appareil de test (Pré-Android 14) et y connecter Decathlon Hub / Google Fit.
-3. Lancer `app` : l'écran **Sources** cartographie les provenances Health Connect et permet le test de fusion des pas.
+## Widget
 
-## État
+Appui long sur l'écran d'accueil Android → Widgets → **Calorie Fit Tracker** → ajouter.
 
-Livrable 1 (Fondations) en cours — voir le tableau des livrables.
+## Historique
+
+Les specs complètes (v1.2) restent dans `docs/` ; l'application a été **réinitialisée en version
+simple** à la demande (lecture HC pas/distance/calories + profil corporel + widget). Les écrans
+avancés (historique, drawer, cartographie des sources) pourront être réintroduits progressivement.
