@@ -26,7 +26,7 @@ class MetricsWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        fun updateAll(context: Context) {
+        suspend fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, MetricsWidgetProvider::class.java))
             if (ids.isNotEmpty()) update(context, manager, ids)
